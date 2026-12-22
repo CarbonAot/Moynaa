@@ -3,40 +3,75 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ASCII Eyes</title>
+<title>ASCII Eyes - SABIT</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
     background: #050514;
     color: #f0dccd;
-    font-family: "Courier New", Consolas, monospace;
+    font-family: "Consolas", "Menlo", "DejaVu Sans Mono", "Courier New", monospace;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  /* Top Half: ASCII Animation */
+  #topPane {
+    flex: 1.1;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    min-height: 100vh;
+    position: relative;
+    padding: 6px;
     overflow: hidden;
-    padding: 12px;
+    background: #050514;
   }
+  .mac-dots {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    display: flex;
+    gap: 6px;
+    z-index: 5;
+  }
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .red { background: #ff5f56; }
+  .yellow { background: #ffbd2e; }
+  .green { background: #27c93f; }
+
   #ascii {
-    font-size: 9px;
-    line-height: 9px;
-    letter-spacing: 1px;
     white-space: pre;
     text-align: center;
     user-select: none;
+    color: #f0dccd;
+    font-weight: bold;
+    letter-spacing: 0px;
   }
   #caption {
-    margin-top: 16px;
-    font-size: 13px;
+    margin-top: 6px;
+    font-size: 11px;
     color: rgba(240, 220, 205, 0.75);
-    letter-spacing: 0.5px;
     text-align: center;
     opacity: 0;
     transition: opacity 2s ease;
   }
+
+  /* Start Button Overlay */
+  #startOverlay {
+    position: fixed;
+    inset: 0;
+    background: #050514;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+  }
   #startBtn {
-    padding: 12px 26px;
+    padding: 12px 28px;
     background: transparent;
     color: #f0dccd;
     border: 1px solid #f0dccd;
@@ -46,111 +81,279 @@
     cursor: pointer;
     letter-spacing: 1px;
   }
-  #startBtn:hover {
-    background: #f0dccd;
-    color: #050514;
+
+  /* Bottom Half: VS Code Typing Window */
+  #vscode {
+    height: 42%;
+    background: #1e1e1e;
+    border-top: 1px solid #333;
+    display: flex;
+    flex-direction: column;
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 10.5px;
   }
+  .vs-menu {
+    background: #323233;
+    color: #cccccc;
+    padding: 4px 10px;
+    font-size: 10px;
+    display: flex;
+    gap: 10px;
+  }
+  .vs-tab {
+    background: #252526;
+    color: #fff;
+    padding: 4px 12px;
+    font-size: 10px;
+    border-bottom: 1px solid #007acc;
+    display: inline-block;
+    width: fit-content;
+  }
+  #codeArea {
+    flex: 1;
+    padding: 8px 10px;
+    color: #d4d4d4;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    line-height: 1.4;
+  }
+  .cursor {
+    display: inline-block;
+    width: 6px;
+    height: 12px;
+    background: #aeafad;
+    vertical-align: middle;
+    animation: blink 1s infinite;
+  }
+  @keyframes blink { 0%, 50% { opacity: 1; } 51%, 100% { opacity: 0; } }
+
   video, canvas { display: none; }
 </style>
 </head>
 <body>
 
-<button id="startBtn">Tap to see ✨</button>
-<pre id="ascii"></pre>
-<div id="caption">Even in code, it's always your eyes.</div>
+<div id="startOverlay">
+  <button id="startBtn">Tap to see ✨</button>
+</div>
+
+<!-- Top: ASCII Eyes -->
+<div id="topPane">
+  <div class="mac-dots">
+    <div class="dot red"></div>
+    <div class="dot yellow"></div>
+    <div class="dot green"></div>
+  </div>
+  <pre id="ascii"></pre>
+  <div id="caption">Even in code, it's always your eyes.</div>
+</div>
+
+<!-- Bottom: VS Code Typing -->
+<div id="vscode">
+  <div class="vs-menu">
+    <span>File</span><span>Edit</span><span>Selection</span><span>View</span><span>Go</span>
+    <span style="margin-left:auto; opacity:0.6;">ascii_eyes.py</span>
+  </div>
+  <div style="background:#252526;"><div class="vs-tab">ascii_eyes.py ●</div></div>
+  <div id="codeArea"><span id="typed"></span><span class="cursor"></span></div>
+</div>
 
 <video id="vid" src="lv_0_20261222140132.mp4" playsinline loop muted crossorigin="anonymous"></video>
 <canvas id="canvas"></canvas>
 
 <script>
-  // ------------ SETTINGS ------------
-  const COLS = 80;                  // Mobile-e valo dekhanor jonno 80
-  const INTRO_SECONDS = 5.0;        // Draw-in reveal time
-  const RAMP = " .:-=+*#%@";        // Dark -> Bright
-  // ----------------------------------
+  // ---------- SETTINGS ----------
+  const COLS = 110;              // ascii characters per row
+  const INTRO = 5.0;             // seconds for the "draw-in" effect
+  const RAMP = " .:-=+*#%@";     // dark -> bright
+  const TEXT = "SABIT ";         // Nam diye chokh draw hobe
+  const HIDE_BLACKOUTS = true;   // hold last frame during black flashes
+  // ------------------------------
 
   const vid = document.getElementById("vid");
   const canvas = document.getElementById("canvas");
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   const asciiEl = document.getElementById("ascii");
+  const startOverlay = document.getElementById("startOverlay");
   const startBtn = document.getElementById("startBtn");
   const caption = document.getElementById("caption");
+  const typedEl = document.getElementById("typed");
+  const codeArea = document.getElementById("codeArea");
+
+  const codeText = `import pygame
+import cv2
+import numpy as np
+
+# ---------- SETTINGS ----------
+VIDEO = "lv_0_20261222140132.mp4"
+COLS = 110                   # ascii characters per row
+FONT_SIZE = 11
+BG = (5, 5, 20)              # dark navy background
+INK = (240, 220, 205)        # warm skin-tone characters
+INTRO = 5.0                  # seconds for the "draw-in" effect
+TEXT = "SABIT "              # draw eyes with name
+HIDE_BLACKOUTS = True        # hold last frame during black flashes
+
+def find_box(path):
+    cap = cv2.VideoCapture(path)
+    y0 = x0 = 10 ** 9
+    y1 = x1 = 0
+    while True:
+        ok, f = cap.read()
+        if not ok: break
+        g = cv2.cvtColor(f, cv2.COLOR_BGR2GRAY)
+        ys, xs = np.where(g > 12)
+        if len(ys):
+            y0, y1 = min(y0, ys.min()), max(y1, ys.max())
+            x0, x1 = min(x0, xs.min()), max(x1, xs.max())
+    return y0, y1 + 1, x0, x1 + 1
+
+def load_frames(path):
+    y0, y1, x0, x1 = find_box(path)
+    rows = int(COLS * (y1 - y0) / (x1 - x0) * 0.5)
+    cap = cv2.VideoCapture(path)
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30
+    good = np.stack([r for r, d in zip(raw, dark) if not d])
+    lo, hi = np.percentile(good, 2), np.percentile(good, 98)
+
+    frames, last = [], None
+    for g, is_dark in zip(raw, dark):
+        if HIDE_BLACKOUTS and is_dark and last is not None:
+            frames.append(last)
+            continue
+        g = np.clip((g - lo) / max(hi - lo, 1), 0, 1)
+        last = (g * 9).astype(int).tolist()
+        frames.append(last)
+    return frames, fps, rows
+
+def main():
+    pygame.init()
+    frames, fps, rows = load_frames(VIDEO)
+    font = pygame.font.SysFont("consolas,menlo,dejavusansmono", FONT_SIZE)
+    cw, ch = font.size("M")[0], font.get_linesize()
+    screen = pygame.display.set_mode((COLS * cw, rows * ch))
+    pygame.display.set_caption("ASCII Eyes - SABIT")
+    # Even in code, it's always your eyes.
+    appear = np.random.default_rng(7).random((rows, COLS)).tolist()
+    ...`;
+
+  let charIdx = 0;
+  function typeCode() {
+    if (charIdx < codeText.length) {
+      typedEl.textContent += codeText[charIdx];
+      charIdx++;
+      codeArea.scrollTop = codeArea.scrollHeight;
+      setTimeout(typeCode, 30);
+    }
+  }
 
   let rows = 40;
   let appear = [];
   let startTime = 0;
+  let lastGrid = null;
+  let avgBright = null;
+
+  function seededRandom(seed) {
+    let x = Math.sin(seed++) * 10000;
+    return x - Math.floor(x);
+  }
 
   function initGrid() {
     const aspect = vid.videoHeight / (vid.videoWidth || 1);
-    rows = Math.max(10, Math.floor(COLS * aspect * 0.55));
+    rows = Math.max(12, Math.floor(COLS * aspect * 0.5));
     canvas.width = COLS;
     canvas.height = rows;
-    appear = Array.from({ length: rows }, () =>
-      Array.from({ length: COLS }, () => Math.random())
+    appear = Array.from({ length: rows }, (_, r) =>
+      Array.from({ length: COLS }, (_, c) => seededRandom(7 + r * 131 + c * 17))
     );
+    fitFont();
+  }
+
+  function fitFont() {
+    const paneW = window.innerWidth - 12;
+    const paneH = window.innerHeight * 0.54 - 28;
+    const fsW = paneW / (COLS * 0.60);
+    const fsH = paneH / (rows || 40);
+    const fs = Math.max(2.5, Math.min(9.5, Math.min(fsW, fsH)));
+    asciiEl.style.fontSize = fs + "px";
+    asciiEl.style.lineHeight = (fs * 1.05) + "px";
   }
 
   function render() {
-    if (vid.paused || vid.ended) {
-      requestAnimationFrame(render);
-      return;
-    }
+    if (!vid.paused && !vid.ended) {
+      const elapsed = (performance.now() - startTime) / 1000;
+      const reveal = Math.min(1.0, elapsed / INTRO);
 
-    const elapsed = (performance.now() - startTime) / 1000;
-    const reveal = Math.min(1.0, elapsed / INTRO_SECONDS);
+      ctx.drawImage(vid, 0, 0, COLS, rows);
+      const data = ctx.getImageData(0, 0, COLS, rows).data;
 
-    ctx.drawImage(vid, 0, 0, COLS, rows);
-    const data = ctx.getImageData(0, 0, COLS, rows).data;
+      const total = COLS * rows;
+      const lum = new Float32Array(total);
+      let sum = 0;
 
-    let out = "";
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < COLS; c++) {
-        const i = (r * COLS + c) * 4;
-        // Grayscale brightness
-        const bright = (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) / 255;
-        const idx = Math.floor(bright * (RAMP.length - 1));
-        if (idx > 0 && appear[r][c] <= reveal) {
-          out += RAMP[idx];
-        } else {
-          out += " ";
-        }
+      for (let i = 0; i < total; i++) {
+        const b = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
+        lum[i] = b;
+        sum += b;
       }
-      out += "\n";
-    }
-    asciiEl.textContent = out;
 
-    if (reveal >= 0.85) {
-      caption.style.opacity = "1";
-    }
+      const frameMean = sum / total;
+      if (avgBright === null) avgBright = frameMean;
+      else avgBright = avgBright * 0.98 + frameMean * 0.02;
 
+      const isDark = frameMean < avgBright * 0.4;
+      let grid;
+
+      if (HIDE_BLACKOUTS && isDark && lastGrid !== null) {
+        grid = lastGrid;
+      } else {
+        const sorted = Float32Array.from(lum).sort();
+        const lo = sorted[Math.floor(total * 0.02)];
+        const hi = sorted[Math.floor(total * 0.98)];
+        const denom = Math.max(hi - lo, 1);
+
+        grid = new Uint8Array(total);
+        for (let i = 0; i < total; i++) {
+          const norm = Math.max(0, Math.min(1, (lum[i] - lo) / denom));
+          grid[i] = Math.floor(norm * (RAMP.length - 1));
+        }
+        lastGrid = grid;
+      }
+
+      let out = "";
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const k = grid[r * COLS + c];
+          out += (k > 2 && appear[r][c] <= reveal) ? TEXT[(r * COLS + c) % TEXT.length] : " ";
+        }
+        out += "\n";
+      }
+      asciiEl.textContent = out;
+
+      if (reveal >= 0.85) caption.style.opacity = "1";
+    }
     requestAnimationFrame(render);
   }
 
   startBtn.addEventListener("click", () => {
-    startBtn.style.display = "none";
-    vid.muted = false; // Video-te song thakle bajbe
+    startOverlay.style.display = "none";
+    vid.muted = false;
     vid.play().then(() => {
       initGrid();
       startTime = performance.now();
       render();
+      typeCode();
     }).catch(() => {
       vid.muted = true;
       vid.play();
       initGrid();
       startTime = performance.now();
       render();
+      typeCode();
     });
   });
 
-  // Auto-resize font for mobile screen
-  function fitFont() {
-    const w = window.innerWidth - 20;
-    const fs = Math.max(4, Math.min(11, Math.floor(w / (COLS * 0.68))));
-    asciiEl.style.fontSize = fs + "px";
-    asciiEl.style.lineHeight = fs + "px";
-  }
   window.addEventListener("resize", fitFont);
-  fitFont();
 </script>
 </body>
 </html>
